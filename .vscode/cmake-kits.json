@@ -1,0 +1,15 @@
+[
+  {
+    "name": "Qt 6.11.0 MinGW 64-bit",
+    "compilers": {
+      "C": "D:/Qt/Tools/mingw1310_64/bin/gcc.exe",
+      "CXX": "D:/Qt/Tools/mingw1310_64/bin/g++.exe"
+    },
+    "preferredGenerator": {
+      "name": "MinGW Makefiles"
+    },
+    "environmentVariables": {
+      "PATH": "D:/Qt/Tools/mingw1310_64/bin;D:/Qt/Tools/CMake_64/bin;${env:PATH}"
+    }
+  }
+]
