@@ -1,22 +1,22 @@
-# FOC Motor Driver Upper Computer — Phase 1: Serial Communication
+# FOC 电机驱动上位机 — 第一阶段：串口通信
 
-**Date:** 2026-03-28
-**Scope:** Basic serial communication between Qt upper computer and FOC motor driver board
-
----
-
-## Context
-
-- Platform: Qt 6.11, Qt Widgets, QSerialPort, MinGW 64-bit, Windows
-- Hardware: STM32 + USB-to-serial chip (CH340/CP2102)
-- Developer background: C language, learning C++ through this project
-- Target baud rate: 115200+, state reporting at 50–100 Hz
+**日期：** 2026-03-28
+**范围：** Qt 上位机与 FOC 驱动板的基础串口通信
 
 ---
 
-## Communication Protocol
+## 背景
 
-### Frame Structure
+- 平台：Qt 6.11，Qt Widgets，QSerialPort，MinGW 64-bit，Windows
+- 硬件：STM32 + USB 转串口芯片（CH340 / CP2102）
+- 开发者背景：C 语言为主，借此项目学习 C++
+- 目标波特率：115200+，状态上报频率 50–100 Hz
+
+---
+
+## 通信协议
+
+### 帧结构
 
 ```
 +-------+-------+-----+-----+-----------+------+
@@ -24,112 +24,112 @@
 +-------+-------+-----+-----+-----------+------+
 ```
 
-- **Header**: Fixed `0xAA 0x55`, used to locate frame start in byte stream
-- **CMD**: Command type, 1 byte
-- **LEN**: Length of DATA section, 1 byte (0–255)
-- **DATA**: Payload, variable length
-- **CRC8**: Checksum over CMD + LEN + DATA bytes
+- **帧头**：固定 `0xAA 0x55`，用于在字节流中定位帧的起始位置
+- **CMD**：命令类型，1 字节
+- **LEN**：DATA 区字节数，1 字节（范围 0–255）
+- **DATA**：有效载荷，长度由 LEN 决定
+- **CRC8**：对 CMD + LEN + DATA 字节做校验
 
-### Command Table (initial)
+### 命令表（初版）
 
-| CMD    | Direction | Description         | DATA layout                          |
-|--------|-----------|---------------------|--------------------------------------|
-| `0x01` | PC → MCU  | Set target RPM      | `int32_t rpm` (4 bytes)              |
-| `0x02` | PC → MCU  | Set target torque   | `float torque` (4 bytes)             |
-| `0x03` | PC → MCU  | Enable/disable motor| `uint8_t enable` (1 byte, 0 or 1)   |
-| `0x10` | PC → MCU  | Read config param   | `uint8_t param_id` (1 byte)          |
-| `0x11` | PC → MCU  | Write config param  | `uint8_t param_id + float value` (5 bytes) |
-| `0x81` | MCU → PC  | Realtime status     | `float rpm, float current, float temp` (12 bytes) |
-| `0x82` | MCU → PC  | Config param reply  | `uint8_t param_id + float value` (5 bytes) |
-| `0xFF` | MCU → PC  | Fault report        | `uint8_t fault_code` (1 byte)        |
+| CMD    | 方向      | 含义             | DATA 内容                                       |
+|--------|-----------|------------------|-------------------------------------------------|
+| `0x01` | PC → MCU  | 设置目标转速     | `int32_t rpm`（4 字节）                         |
+| `0x02` | PC → MCU  | 设置目标力矩     | `float torque`（4 字节）                        |
+| `0x03` | PC → MCU  | 使能/禁用电机    | `uint8_t enable`（1 字节，0 或 1）              |
+| `0x10` | PC → MCU  | 读取配置参数     | `uint8_t param_id`（1 字节）                    |
+| `0x11` | PC → MCU  | 写入配置参数     | `uint8_t param_id + float value`（5 字节）      |
+| `0x81` | MCU → PC  | 实时状态上报     | `float rpm, float current, float temp`（12 字节）|
+| `0x82` | MCU → PC  | 配置参数应答     | `uint8_t param_id + float value`（5 字节）      |
+| `0xFF` | MCU → PC  | 故障上报         | `uint8_t fault_code`（1 字节）                  |
 
-Additional data fields (e.g. d/q axis currents, bus voltage, encoder angle) will be added in later phases.
+后续阶段可按需添加字段（如 d/q 轴电流、母线电压、编码器角度等）。
 
-### CRC8 Algorithm
+### CRC8 算法
 
-Standard CRC8 (polynomial 0x07). Computed over CMD + LEN + DATA.
+标准 CRC8，多项式 0x07，对 CMD + LEN + DATA 计算。
 
 ---
 
-## Software Architecture
+## 软件架构
 
 ```
 untitled/
-├── main.cpp              # Qt entry point, unchanged
-├── mainwindow.h/.cpp     # UI interaction logic
-├── protocol.h/.cpp       # Frame packing, parsing, CRC8
-└── serialworker.h/.cpp   # QSerialPort open/close/send/receive
+├── main.cpp              # Qt 程序入口，基本不动
+├── mainwindow.h/.cpp     # 主窗口：UI 交互逻辑
+├── protocol.h/.cpp       # 协议层：帧打包、解析、CRC8 计算
+└── serialworker.h/.cpp   # 串口层：QSerialPort 开关、收发
 ```
 
-### Module Responsibilities
+### 各模块职责
 
-**protocol**
-- Stateless utility functions
-- `buildFrame(cmd, data) → QByteArray`: pack a command into a byte frame
-- `parseFrame(bytes) → ParsedFrame`: extract fields from a received byte buffer
-- `crc8(data) → uint8_t`: compute checksum
-- No Qt serial or UI dependencies — logic is reusable on STM32 side
+**protocol（协议层）**
+- 纯数据处理，不依赖 Qt 串口和 UI
+- `buildFrame(cmd, data) → QByteArray`：将命令打包成字节帧
+- `parseFrame(bytes) → ParsedFrame`：从接收缓冲区解析完整帧
+- `crc8(data) → uint8_t`：计算校验值
+- 这层逻辑可直接移植到 STM32 端复用
 
-**serialworker**
-- Owns the `QSerialPort` instance
-- Exposes `open(port, baud)`, `close()`, `sendFrame(QByteArray)`
-- On data received: accumulates bytes, calls protocol to parse complete frames
-- Emits Qt signals when a frame is parsed or an error occurs
+**serialworker（串口层）**
+- 持有 `QSerialPort` 实例
+- 提供 `open(port, baud)`、`close()`、`sendFrame(QByteArray)` 接口
+- 收到数据后：累积字节，调用 protocol 解析完整帧
+- 解析成功或发生错误时，通过 Qt 信号通知上层
 
-**mainwindow**
-- Owns the `SerialWorker` instance
-- Reads UI controls (port, baud, cmd, data inputs)
-- Connects button clicks to serialworker calls via Qt slots
-- Connects serialworker signals to UI update slots (display received frames)
+**mainwindow（界面层）**
+- 持有 `SerialWorker` 实例
+- 读取 UI 控件（端口、波特率、CMD、数据输入）
+- 按钮点击 → 通过 Qt 槽调用 serialworker
+- serialworker 信号 → 更新接收区显示
 
 ---
 
-## UI Layout (Phase 1 — minimal)
+## UI 布局（第一阶段——最简版）
 
 ```
 ┌─────────────────────────────────────────────────┐
-│  FOC Motor Driver - Upper Computer               │
+│  FOC 电机驱动上位机                               │
 ├──────────────────┬──────────────────────────────┤
-│  Serial Config   │                              │
-│  Port: [COM3 ▼]  │                              │
-│  Baud: [115200▼] │   Receive area (read-only)   │
-│  [Open]          │   Shows parsed frame content  │
-│  [Close]         │                              │
+│  串口配置         │                              │
+│  端口: [COM3 ▼]  │                              │
+│  波特率:[115200▼] │   接收区（只读）              │
+│  [打开串口]       │   显示解析后的帧内容           │
+│  [关闭串口]       │                              │
 ├──────────────────┤                              │
-│  Send            │                              │
-│  CMD: [0x01  ]   │                              │
-│  Data:[      ]   ├──────────────────────────────┤
-│  [Send]          │   Status bar: connection state│
+│  发送             │                              │
+│  CMD:  [0x01  ]  │                              │
+│  Data: [      ]  ├──────────────────────────────┤
+│  [发送]           │   状态栏：已连接 / 未连接      │
 └──────────────────┴──────────────────────────────┘
 ```
 
-Controls:
-- Port combo box (auto-populated with available ports)
-- Baud rate combo box (common values: 9600, 115200, 230400, 460800)
-- Open / Close buttons
-- CMD hex input field
-- Data hex input field (space-separated bytes, e.g. `01 00 00 00`)
-- Send button
-- Receive text area (append-only log)
-- Status bar showing connected/disconnected
+控件清单：
+- 端口下拉框（自动枚举当前可用端口）
+- 波特率下拉框（常用值：9600、115200、230400、460800）
+- 打开 / 关闭按钮
+- CMD 十六进制输入框
+- Data 十六进制输入框（空格分隔字节，例如 `01 00 00 00`）
+- 发送按钮
+- 接收文本区（追加日志模式）
+- 状态栏显示连接状态
 
 ---
 
-## C++ Learning Points (integrated into implementation)
+## C++ 学习点（在实现中自然穿插）
 
-Concepts introduced naturally while building these three classes:
+实现这三个类的过程中会涉及到：
 
-1. **Header/implementation file split** — `.h` declares, `.cpp` defines (same as C `.h`/`.c` but with class methods)
-2. **Qt Signal & Slot** — Qt's callback mechanism; replaces function pointers; compiler-checked
-3. **QByteArray** — Qt's byte buffer; more ergonomic than `uint8_t[]`
-4. **RAII via constructors/destructors** — resource acquisition/release tied to object lifetime
-5. **`std::vector` / `QVector`** — dynamic arrays
+1. **头文件 / 实现文件分离** — `.h` 声明，`.cpp` 定义（和 C 的 `.h`/`.c` 类似，但包含类方法）
+2. **Qt 信号与槽（Signal & Slot）** — Qt 的回调机制，替代 C 的函数指针，编译器可检查
+3. **QByteArray** — Qt 的字节缓冲区，比 `uint8_t[]` 更易用
+4. **RAII（构造 / 析构管理资源）** — 对象生命周期与资源绑定
+5. **`QVector` / `std::vector`** — 动态数组
 
 ---
 
-## Out of Scope (Phase 1)
+## 第一阶段范围之外（后续再做）
 
-- Real-time waveform plotting
-- PID parameter tuning UI
-- Data logging to file
-- Multiple simultaneous connections
+- 实时波形绘图
+- PID 参数调节 UI
+- 数据记录到文件
+- 多连接支持

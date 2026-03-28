@@ -17,6 +17,10 @@ qt_add_executable(untitled
     mainwindow.cpp
     mainwindow.h
     mainwindow.ui
+    protocol.cpp
+    protocol.h
+    serialworker.cpp
+    serialworker.h
 )
 
 target_link_libraries(untitled
