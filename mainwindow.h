@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QSerialPort>
 #include <QSerialPortInfo>
+#include "serialworker.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui
@@ -24,12 +25,15 @@ private slots:
     void on_openButton_clicked();
     void on_closeButton_clicked();
     void on_sendButton_clicked();
-    void readSerialData();
-    void handleError(QSerialPort::SerialPortError error);
+    void onFrameReceived(const ParsedFrame &frame);
+    void onSerialError(const QString &message);
 
 
 private:
+    void refreshPorts();           // 刷新可用端口列表
+    void updateUiConnected(bool connected);  // 更新按钮可用状态
+
     Ui::MainWindow *ui;
-    QSerialPort *serialPort; 
+    SerialWorker *m_worker; 
 };
 #endif // MAINWINDOW_H

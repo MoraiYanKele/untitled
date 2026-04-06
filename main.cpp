@@ -1,6 +1,10 @@
 #include "mainwindow.h"
-
 #include <QApplication>
+#include <QDebug>
+#include "protocol.h"
+
+
+
 
 int main(int argc, char *argv[])
 {

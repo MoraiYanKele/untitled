@@ -3,6 +3,12 @@
 > **注意：** 本计划面向学习者，每一步都会说明要写什么、为什么这样写。
 > 你来动手敲代码，遇到不懂的随时问。
 
+> **学习方式约定（2026-03-29）：**
+> 1) 你自己动手实现，助手不一次性代写完整 Task 5~9。
+> 2) 在最简功能上做两点增强：
+>    - 接收日志增加时间戳，并提供“清空日志”按钮；
+>    - Data 输入同时支持空格分隔格式（如 `00 00 03 E8`）和无空格格式（如 `000003E8`）。
+
 **目标：** 实现上位机与 FOC 驱动板的基础二进制帧串口通信，包含协议打包/解析、串口收发、最简 UI。
 
 **架构：** 三层分离——protocol 纯数据处理，serialworker 管串口，mainwindow 管 UI。层与层之间通过 Qt 信号槽通信。
@@ -496,7 +502,7 @@ void SerialWorker::onErrorOccurred(QSerialPort::SerialPortError error)
 
 - [ ] **步骤 1：** 打开 `mainwindow.ui`，设置主窗口标题为 `FOC 电机驱动上位机`。
 
-- [ ] **步骤 2：** 在 centralwidget 上拖入一个 `QHBoxLayout`（水平布局），再在里面放两个区域。左边放 `QVBoxLayout`（垂直布局），右边放 `QTextEdit`。
+- [ ] **步骤 2：** 在 centralwidget 上拖入一个 `QHBoxLayout`（水平布局），再在里面放两个区域。左边放 `QVBoxLayout`（垂直布局），右边也放 `QVBoxLayout`（用于“清空日志按钮 + 接收区”）。
 
 - [ ] **步骤 3：** 左侧区域依次添加以下控件（ObjectName 很重要，代码里靠它访问）：
 
@@ -516,12 +522,15 @@ void SerialWorker::onErrorOccurred(QSerialPort::SerialPortError error)
 | QPushButton | `sendButton` | 文本：`发送`；enabled = false |
 | QSpacerItem | — | 垂直弹簧，把控件推到顶部 |
 
-- [ ] **步骤 4：** 右侧的 `QTextEdit` 设置：
-  - ObjectName：`receiveTextEdit`
-  - readOnly = true
-  - 字体改为等宽字体（Consolas 或 Courier New）
+- [ ] **步骤 4：** 右侧区域添加以下控件：
+    - `QPushButton`：ObjectName=`clearLogButton`，文本=`清空日志`
+    - `QTextEdit`：ObjectName=`receiveTextEdit`，`readOnly = true`
+    - `receiveTextEdit` 字体改为等宽字体（Consolas 或 Courier New）
 
-- [ ] **步骤 5：** 保存 UI 文件，编译确认没有 XML 错误。
+- [ ] **步骤 5：** 约定日志显示格式带时间戳，例如：
+`[12:34:56.789] [CMD:0x81] Data: 00 11 22 33`
+
+- [ ] **步骤 6：** 保存 UI 文件，编译确认没有 XML 错误。
 
 ---
 
@@ -555,6 +564,7 @@ private slots:
     void on_openButton_clicked();
     void on_closeButton_clicked();
     void on_sendButton_clicked();
+    void on_clearLogButton_clicked();
     void onFrameReceived(const ParsedFrame &frame);
     void onSerialError(const QString &message);
 
@@ -660,11 +670,21 @@ void MainWindow::on_sendButton_clicked()
         return;
     }
 
-    // 解析 Data 输入框里的十六进制字节（空格分隔）
+    // 解析 Data 输入框里的十六进制字节
+    // 支持两种格式："00 00 03 E8" 或 "000003E8"
     QByteArray data;
-    const QStringList parts = ui->dataLineEdit->text().split(' ', Qt::SkipEmptyParts);
-    for (const QString &part : parts) {
-        uint8_t byte = part.toUInt(&ok, 16);
+    QString hexText = ui->dataLineEdit->text();
+    hexText.remove(' ');
+    hexText.remove('\t');
+
+    if (hexText.size() % 2 != 0) {
+        statusBar()->showMessage(tr("Data 格式错误：十六进制字符数必须为偶数"));
+        return;
+    }
+
+    for (int i = 0; i < hexText.size(); i += 2) {
+        const QString byteText = hexText.mid(i, 2);
+        uint8_t byte = static_cast<uint8_t>(byteText.toUInt(&ok, 16));
         if (!ok) {
             statusBar()->showMessage(tr("Data 格式错误"));
             return;
@@ -679,9 +699,13 @@ void MainWindow::on_sendButton_clicked()
 - [ ] **步骤 4：** 实现接收显示槽：
 
 ```cpp
+#include <QDateTime>
+
 void MainWindow::onFrameReceived(const ParsedFrame &frame)
 {
-    QString line = QString("[CMD:0x%1] Data: %2")
+    const QString ts = QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
+    QString line = QString("[%1] [CMD:0x%2] Data: %3")
+        .arg(ts)
         .arg(frame.cmd, 2, 16, QChar('0'))
         .arg(QString(frame.data.toHex(' ')));
     ui->receiveTextEdit->append(line);
@@ -689,8 +713,14 @@ void MainWindow::onFrameReceived(const ParsedFrame &frame)
 
 void MainWindow::onSerialError(const QString &message)
 {
-    ui->receiveTextEdit->append(QString("[错误] %1").arg(message));
+    const QString ts = QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
+    ui->receiveTextEdit->append(QString("[%1] [错误] %2").arg(ts, message));
     statusBar()->showMessage(message);
+}
+
+void MainWindow::on_clearLogButton_clicked()
+{
+    ui->receiveTextEdit->clear();
 }
 ```
 
@@ -714,6 +744,8 @@ AA 55 81 0C [12字节float数据] [CRC]
 - [ ] **步骤 4：** 确认接收区显示 `[CMD:0x81] Data: ...`。
 
 - [ ] **步骤 5：** 在上位机输入 CMD=`01`，Data=`00 00 03 E8`，点发送，在 COM11 的串口助手里确认收到正确的二进制帧。
+
+- [ ] **步骤 6：** 再用无空格格式验证一次：CMD=`01`，Data=`000003E8`，确认发送结果与步骤 5 完全一致。
 
 ---
 

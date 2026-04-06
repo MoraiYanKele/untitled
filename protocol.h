@@ -25,11 +25,34 @@ struct ParsedFrame
 };
 
 
-// CRC8校验函数，输入数据，返回CRC8校验值
+/**
+ * @brief 计算 CRC8 校验值（多项式 0x07）
+ * @param data 待校验的字节数据
+ * @return 校验结果，1 字节
+ */
 uint8_t crc8(const QByteArray &data);
 
-// 构建函数，输入命令字和数据，返回完整帧数据
-QByteArray buildFrame(uint8_t cmd, const QByteArray &data); 
+/**
+ * @brief 将命令和数据打包成二进制帧
+ *
+ * 帧格式：[0xAA][0x55][CMD][LEN][DATA...][CRC8]
+ * CRC8 计算范围：CMD + LEN + DATA
+ *
+ * @param cmd  命令字节，见 CMD_* 常量
+ * @param data 数据区内容，长度不超过 255 字节
+ * @return 完整的可发送帧
+ */
+QByteArray buildFrame(uint8_t cmd, const QByteArray &data);
 
-// 解析函数，返回ParsedFrame结构体，包含命令字、数据和有效性标志
+/**
+ * @brief 从字节缓冲区中解析一帧数据
+ *
+ * 在缓冲区中搜索帧头 0xAA 0x55，找到后验证 CRC 并提取字段。
+ * 若缓冲区中数据不足一帧，返回 valid=false 且 bytesConsumed=0。
+ *
+ * @param buffer        待解析的字节缓冲区
+ * @param bytesConsumed 输出参数，返回本次解析消耗的字节数；
+ *                      为 nullptr 时忽略。
+ * @return 解析结果，通过 ParsedFrame::valid 判断是否成功
+ */
 ParsedFrame parseFrame(const QByteArray &buffer, int *bytesConsumed = nullptr); 

@@ -13,9 +13,17 @@
                 {
                     "name": "PATH",
                     "value": "D:/Qt/6.11.0/mingw_64/bin;D:/Qt/Tools/mingw1310_64/bin;${env:PATH}"
+                },
+                {
+                    "name": "QT_LOGGING_TO_CONSOLE",
+                    "value": "1"
+                },
+                {
+                    "name": "QT_FORCE_STDERR_LOGGING",
+                    "value": "1"
                 }
             ],
-            "externalConsole": false,
+            "externalConsole": true,
             "MIMode": "gdb",
             "miDebuggerPath": "D:/Qt/Tools/mingw1310_64/bin/gdb.exe",
             "setupCommands": [
